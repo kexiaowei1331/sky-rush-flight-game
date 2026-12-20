@@ -1,0 +1,63 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sky Rush — Flight Game</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#020617;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}h1{margin:14px 0 2px;font-size:34px;background:linear-gradient(90deg,#7dd3fc,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:2px}.sub{color:#94a3b8;font-size:14px;margin-bottom:10px}canvas{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);max-width:96vw;height:auto;background:#0c1a33}.hud{display:flex;gap:10px;margin:12px}.chip{background:#1e293b;border:1px solid #334155;border-radius:999px;padding:5px 14px}</style></head>
+<body><h1>✈ SKY RUSH</h1><div class="sub">Arrow keys / WASD / mouse to fly · Space to shoot · Collect stars, dodge storm clouds</div>
+<canvas id="cv" width="900" height="560"></canvas>
+<div class="hud"><span class="chip" id="score"></span><span class="chip" id="lives"></span><span class="chip" id="level"></span></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let plane,enemies,stars,bullets,parts,clouds,keys={},mouse={x:200,y:280,down:false},score,lives,level,frame,over,shake;
+function reset(){plane={x:170,y:280,vy:0,tilt:0};enemies=[];stars=[];bullets=[];parts=[];clouds=Array.from({length:26},()=>({x:Math.random()*900,y:Math.random()*560,s:.6+Math.random()*1.6,r:18+Math.random()*46}));score=0;lives=3;level=1;frame=0;over=false;shake=0;hud();}
+function hud(){document.getElementById('score').textContent='⭐ Score '+score;document.getElementById('lives').textContent='❤️ Lives '+lives;document.getElementById('level').textContent='🌊 Level '+level;}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')e.preventDefault();if(over&&e.key.toLowerCase()==='r')reset();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse.x=(e.clientX-r.left)*900/r.width;mouse.y=(e.clientY-r.top)*560/r.height;});
+cv.addEventListener('mousedown',()=>mouse.down=true);addEventListener('mouseup',()=>mouse.down=false);
+let AC;function beep(f,d=.08,type='sine',v=.1){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+function burst(x,y,c,n=16){for(let i=0;i<n;i++)parts.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,life:1,c,r:2+Math.random()*3});}
+function spawn(){const r=Math.random();
+if(r<.55)enemies.push({x:940,y:40+Math.random()*480,vx:-(3.2+level*.45+Math.random()*2),r:20+Math.random()*16,hp:1+Math.floor(level/3),type:'cloud'});
+else if(r<.8)enemies.push({x:940,y:40+Math.random()*480,vx:-(4.5+level*.5),r:16,hp:2,type:'bird',ph:Math.random()*7});
+else stars.push({x:940,y:40+Math.random()*480,vx:-3.4,r:15});}
+function update(){if(over)return;frame++;level=1+Math.floor(score/500);
+const sp=5.2;let dx=0,dy=0;
+if(keys['arrowleft']||keys['a'])dx-=sp;if(keys['arrowright']||keys['d'])dx+=sp;
+if(keys['arrowup']||keys['w'])dy-=sp;if(keys['arrowdown']||keys['s'])dy+=sp;
+if(dx||dy){plane.x+=dx;plane.y+=dy;mouse.x=plane.x;mouse.y=plane.y;}
+else{plane.x+=(mouse.x-plane.x)*.08;plane.y+=(mouse.y-plane.y)*.08;}
+plane.x=Math.max(50,Math.min(850,plane.x));plane.y=Math.max(36,Math.min(524,plane.y));
+plane.tilt+=(((dy|| (mouse.y-plane.y)*.06))*.03)-plane.tilt)*.12;
+if((keys[' ']||mouse.down)&&frame%9===0){bullets.push({x:plane.x+42,y:plane.y,vx:11});beep(880,.04,'sine',.04);}
+if(frame%Math.max(26,52-level*4)===0)spawn();
+clouds.forEach(c=>{c.x-=c.s*(1.4+level*.15);if(c.x<-90){c.x=990;c.y=Math.random()*560;}});
+enemies.forEach(e=>{e.x+=e.vx;if(e.type==='bird')e.y+=Math.sin(frame*.12+e.ph)*2.4;});
+stars.forEach(s=>s.x+=s.vx);bullets.forEach(b=>b.x+=b.vx);
+bullets.forEach(b=>enemies.forEach(e=>{if(Math.hypot(b.x-e.x,b.y-e.y)<e.r+6){b.dead=true;e.hp--;burst(e.x,e.y,'#fbbf24',8);
+if(e.hp<=0){e.dead=true;score+=e.type==='bird'?50:30;burst(e.x,e.y,e.type==='bird'?'#f472b6':'#94a3b8',24);beep(660,.12,'triangle',.12);hud();}}}));
+enemies.forEach(e=>{if(Math.hypot(plane.x-e.x,plane.y-e.y)<e.r+24){e.dead=true;lives--;shake=12;burst(plane.x,plane.y,'#fb7185',30);beep(140,.3,'sawtooth',.16);hud();
+if(lives<=0){over=true;beep(90,.7,'sawtooth',.18);}}});
+stars.forEach(s=>{if(Math.hypot(plane.x-s.x,plane.y-s.y)<42){s.dead=true;score+=100;burst(s.x,s.y,'#fde68a',22);beep(1174,.16,'triangle',.14);hud();}});
+enemies=enemies.filter(e=>!e.dead&&e.x>-60);stars=stars.filter(s=>!s.dead&&s.x>-40);bullets=bullets.filter(b=>!b.dead&&b.x<940);
+if(frame%6===0)parts.push({x:plane.x-44,y:plane.y+4,vx:-3,vy:(Math.random()-.5),life:.7,c:'#7dd3fc',r:3});}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function draw(){requestAnimationFrame(draw);update();ctx.save();
+if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.86;}
+const g=ctx.createLinearGradient(0,0,0,560);g.addColorStop(0,'#0ea5e9');g.addColorStop(.55,'#6366f1');g.addColorStop(1,'#1e1b4b');ctx.fillStyle=g;ctx.fillRect(-14,-14,928,588);
+// sun + stars sky
+ctx.beginPath();ctx.arc(800,86,42,0,7);ctx.fillStyle='#fde68a';ctx.shadowColor='#f59e0b';ctx.shadowBlur=50;ctx.fill();ctx.shadowBlur=0;
+// mountains
+ctx.fillStyle='rgba(30,27,75,.55)';ctx.beginPath();ctx.moveTo(0,560);
+for(let x=0;x<=900;x+=90)ctx.lineTo(x,430+Math.sin(x*.02+frame*.002)*46);ctx.lineTo(900,560);ctx.fill();
+clouds.forEach(c=>{ctx.fillStyle='rgba(255,255,255,.82)';ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,7);ctx.arc(c.x+c.r*.7,c.y+6,c.r*.72,0,7);ctx.arc(c.x-c.r*.7,c.y+8,c.r*.62,0,7);ctx.fill();});
+stars.forEach(s=>{ctx.save();ctx.translate(s.x,s.y+Math.sin(frame*.1)*4);ctx.rotate(frame*.04);ctx.font='30px serif';ctx.textAlign='center';ctx.shadowColor='#f59e0b';ctx.shadowBlur=18;ctx.fillText('⭐',0,10);ctx.restore();});
+enemies.forEach(e=>{ctx.save();ctx.translate(e.x,e.y);ctx.font=(e.r*2.1)+'px serif';ctx.textAlign='center';
+if(e.type==='cloud'){ctx.shadowColor='#334155';ctx.shadowBlur=16;ctx.fillText('🌩️',0,e.r*.75);}else ctx.fillText('🦅',0,e.r*.75);ctx.restore();});
+bullets.forEach(b=>{ctx.fillStyle='#fde68a';ctx.shadowColor='#f59e0b';ctx.shadowBlur=12;rr(b.x,b.y-3,18,6,3);ctx.fill();ctx.shadowBlur=0;});
+// plane
+ctx.save();ctx.translate(plane.x,plane.y);ctx.rotate(Math.max(-.45,Math.min(.45,plane.tilt)));
+ctx.font='64px serif';ctx.textAlign='center';ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=14;ctx.fillText('✈️',0,22);ctx.restore();
+parts=parts.filter(p=>p.life>0);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life-=.03;ctx.globalAlpha=Math.max(p.life,0);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();});ctx.globalAlpha=1;
+if(over){ctx.fillStyle='rgba(2,6,23,.72)';ctx.fillRect(0,0,900,560);ctx.fillStyle='#fff';ctx.textAlign='center';
+ctx.font='bold 54px system-ui';ctx.fillText('GAME OVER',450,250);ctx.font='26px system-ui';ctx.fillText('Score '+score+' · Press R to fly again',450,300);}
+ctx.restore();}
+reset();requestAnimationFrame(draw);
+</script></body></html>
